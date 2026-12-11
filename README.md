@@ -34,7 +34,7 @@
 > 反馈问题或支持新站点请带上网页地址，谢谢
 
 - [greasyfork反馈区](https://greasyfork.org/zh-CN/scripts/483475-%E5%8E%BB%E9%99%A4%E9%93%BE%E6%8E%A5%E9%87%8D%E5%AE%9A%E5%90%91/feedback)
-- [github反馈区](https://github.com/MerielVaren/remove-link-redirects/issues/new/choose)
+- [github反馈区](https://github.com/dq188/remove-link-redirects/issues/new/choose)
 
 ### 如果这能够帮助到你, 请不吝给github项目点一个 star, 你的支持就是我更新的动力，感谢🙏
 
@@ -98,7 +98,7 @@
 
 ### 用户自定义
 
-#### 😊欢迎有编程经验的用户编写自定义的provider然后提交到[greasyfork反馈区](https://greasyfork.org/zh-CN/scripts/483475-%E5%8E%BB%E9%99%A4%E9%93%BE%E6%8E%A5%E9%87%8D%E5%AE%9A%E5%90%91/feedback)或是[github反馈区](https://github.com/MerielVaren/remove-link-redirects/issues/new/choose)😊
+#### 😊欢迎有编程经验的用户编写自定义的provider然后提交到[greasyfork反馈区](https://greasyfork.org/zh-CN/scripts/483475-%E5%8E%BB%E9%99%A4%E9%93%BE%E6%8E%A5%E9%87%8D%E5%AE%9A%E5%90%91/feedback)或是[github反馈区](https://github.com/dq188/remove-link-redirects/issues/new/choose)😊
 
 对于有编程经验的用户，可以自定义自己的provider并使用
 

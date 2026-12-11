@@ -2,19 +2,18 @@
 // @name              去除链接重定向
 // @author            Meriel
 // @description       能原地解析的链接绝不在后台访问，去除重定向的过程快速且高效，平均时间在0.02ms~0.05ms之间。几乎没有任何在后台访问网页获取去重链接的操作，一切都在原地进行，对速度精益求精。去除网页内链接的重定向，具有高准确性和高稳定性，以及相比同类插件更低的时间占用。并且保证去除重定向的有效性，采用三级方案，原地解析->自动跳转->后台访问，保证了一定能去除重定向链接
-// @version           2.8.0
-// @namespace         Violentmonkey Scripts
+// @version           2.8.1
+// @namespace         https://github.com/dq188/remove-link-redirects
 // @grant             GM.xmlHttpRequest
 // @match             *://*/*
 // @connect           *
 // @icon              https://cdn-icons-png.flaticon.com/512/208/208895.png
-// @supportURL        https://github.com/MerielVaren/remove-link-redirects
-// @homepage          https://greasyfork.org/zh-CN/scripts/483475-%E5%8E%BB%E9%99%A4%E9%93%BE%E6%8E%A5%E9%87%8D%E5%AE%9A%E5%90%91
+// @supportURL        https://github.com/dq188/remove-link-redirects/issues
+// @homepage          https://github.com/dq188/remove-link-redirects
 // @run-at            document-end
-// @namespace         https://greasyfork.org/zh-CN/users/876245-meriel-varen
 // @license           MIT
-// @downloadURL https://update.greasyfork.org/scripts/483475/%E5%8E%BB%E9%99%A4%E9%93%BE%E6%8E%A5%E9%87%8D%E5%AE%9A%E5%90%91.user.js
-// @updateURL https://update.greasyfork.org/scripts/483475/%E5%8E%BB%E9%99%A4%E9%93%BE%E6%8E%A5%E9%87%8D%E5%AE%9A%E5%90%91.meta.js
+// @downloadURL       https://raw.githubusercontent.com/dq188/remove-link-redirects/master/remove-link-redirects.js
+// @updateURL         https://raw.githubusercontent.com/dq188/remove-link-redirects/master/remove-link-redirects.js
 // ==/UserScript==
 
 (() => {
@@ -245,7 +244,7 @@
       ) {
         return false;
       }
-      if (provider.linkTest instanceof Boolean) {
+      if (typeof provider.linkTest === "boolean") {
         return provider.linkTest;
       }
       if (
@@ -255,6 +254,51 @@
         return false;
       }
       return true;
+    }
+
+    /**
+     * 判断一个字符串是否是可以安全赋给 href 的绝对 http(s) URL。
+     * Google 的 CAES... 是 Protobuf 加密 Token，不是 URL，
+     * 既不能 new URL() 解析、拼进 href 也只会得到 404 相对路径。
+     * @param {string|null|undefined} value
+     * @returns {boolean}
+     */
+    static isAbsoluteHttpUrl(value) {
+      if (typeof value !== "string") return false;
+      const trimmed = value.trim();
+      if (!trimmed || trimmed.startsWith("CAES")) return false;
+      try {
+        const parsed = new URL(trimmed);
+        return parsed.protocol === "http:" || parsed.protocol === "https:";
+      } catch (_) {
+        return false;
+      }
+    }
+
+    /**
+     * 从 Google 搜索重定向链接 (/url?q= /url?url= /goto?url=) 中提取真实目标 URL。
+     * 仅在 Google 域名的 /url 或 /goto 路径下提取，避免误伤站内 /search?q=... 或普通外链的查询参数；
+     * 若参数值为 CAES 加密 Token 或非绝对 http(s) URL，则返回 null 交由服务端完成 302 跳转。
+     * @param {string|null|undefined} href
+     * @returns {string|null}
+     */
+    static extractGoogleRedirectUrl(href) {
+      if (!href) return null;
+      let parsed;
+      try {
+        parsed = new URL(href);
+      } catch (_) {
+        return null;
+      }
+      if (
+        !/(?:^|\.)google\./i.test(parsed.hostname) ||
+        (parsed.pathname !== "/url" && parsed.pathname !== "/goto")
+      ) {
+        return null;
+      }
+      const candidate =
+        parsed.searchParams.get("q") || parsed.searchParams.get("url");
+      return RedirectApp.isAbsoluteHttpUrl(candidate) ? candidate.trim() : null;
     }
 
     /**
@@ -399,7 +443,10 @@
      */
     handleNode(node) {
       for (const provider of this.registeredProviders) {
-        if (RedirectApp.isMatchProvider(node, provider)) {
+        if (
+          RedirectApp.isMatchProvider(node, provider) &&
+          typeof provider.resolveRedirect === "function"
+        ) {
           provider.resolveRedirect(node);
           this.adjustProviderOrderOnce(provider);
           break;
@@ -981,20 +1028,17 @@
           if (element.getAttribute("onmousedown")) {
             element.removeAttribute("onmousedown");
           }
-          // 尝试去除重定向
-          if (element.getAttribute("data-href")) {
-            const realUrl = element.getAttribute("data-href");
-            RedirectApp.removeLinkRedirect(this, element, realUrl);
+          // data-href 直链(优先级最高)，必须是可用的绝对 URL
+          const dataHref = element.getAttribute("data-href");
+          if (RedirectApp.isAbsoluteHttpUrl(dataHref)) {
+            RedirectApp.removeLinkRedirect(this, element, dataHref.trim());
+            return;
           }
-          if (element && element.href) {
-            const url = new URL(element?.href);
-            if (url?.searchParams.get("url")) {
-              RedirectApp.removeLinkRedirect(
-                this,
-                element,
-                url.searchParams.get("url")
-              );
-            }
+
+          // 兼容 /url?q= /url?url= /goto?url=，跳过 CAES 加密 Token 与非重定向链接
+          const realUrl = RedirectApp.extractGoogleRedirectUrl(element.href);
+          if (realUrl) {
+            RedirectApp.removeLinkRedirect(this, element, realUrl);
           }
         },
       },
@@ -1279,20 +1323,25 @@
       },
       {
         name: "Google搜索",
-        urlTest: /w+\.google\./,
+        urlTest: /\w+\.google\./,
         linkTest: false,
         onInit: function () {
-          window.addEventListener("mousedown", function (event) {
-            const $a = event?.target?.closest("a");
-            if ($a && !$a.getAttribute(RedirectApp.REDIRECT_COMPLETED)) {
-              const oldUrl = $a.href;
-              const newUrl = decodeURIComponent(
-                new URL($a.href).searchParams.get("url")
-              );
-              $a.href = newUrl == "null" ? oldUrl : newUrl;
-              $a.setAttribute(RedirectApp.REDIRECT_COMPLETED, "true");
-            }
-          });
+          window.addEventListener(
+            "mousedown",
+            function (event) {
+              const $a = event?.target?.closest("a");
+              if (!$a || $a.getAttribute(RedirectApp.REDIRECT_COMPLETED)) {
+                return;
+              }
+              // 只有真实绝对 URL 才替换；CAES Token 一律保留原链接触发服务端跳转
+              const newUrl = RedirectApp.extractGoogleRedirectUrl($a.href);
+              if (newUrl) {
+                $a.href = newUrl;
+                $a.setAttribute(RedirectApp.REDIRECT_COMPLETED, "true");
+              }
+            },
+            true
+          );
         },
       },
       {
